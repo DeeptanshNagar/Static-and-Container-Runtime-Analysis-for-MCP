@@ -48,6 +48,6 @@ in code, comments, docs or README.
   `models.py`, `sandbox.py` (Docker), `driver.py` (MCP client),
   `strace_parse.py`, `static.py`, `sink.py`, `tooldefs.py`, `sarif.py`,
   team-owned `paths.py`, `rules.py`, `compare.py`.
-- `corpus/` test servers with `scram.json`; `docker/` sandbox image;
+- `corpus/` test servers with `scram.json`; `scram/sandbox_image/` Docker image;
   `tests/` pytest (`tests/fixtures/` saved strace logs).
 - Run tests: `pytest` (all; Docker tests fail without Docker), `pytest -m "not docker"` (unit only).

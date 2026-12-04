@@ -20,7 +20,7 @@ scram = "scram.cli:main"
 packages = ["scram"]
 
 [tool.setuptools.package-data]
-scram = ["schema/*.json"]
+scram = ["schema/*.json", "sandbox_image/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
