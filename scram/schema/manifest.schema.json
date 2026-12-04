@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scram.local/schema/manifest-1.0.json",
+  "title": "SCRAM server declaration (scram.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entrypoint", "allowed_paths", "allowed_hosts", "allow_process", "tool_args"],
+  "properties": {
+    "entrypoint": {"type": "string", "pattern": "\\.py$"},
+    "allowed_paths": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "allowed_hosts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "allow_process": {"type": "boolean"},
+    "tool_args": {"type": "object", "additionalProperties": {"type": "object"}}
+  }
+}

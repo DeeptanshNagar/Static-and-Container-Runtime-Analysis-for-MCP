@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scram.local/schema/observations-1.0.json",
+  "title": "SCRAM observations document (frozen v1.0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "server", "windows", "observations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "server": {"type": "string"},
+    "windows": {
+      "description": "Host wall-clock windows for startup and each tool call.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["phase", "tool", "start", "end"],
+        "properties": {
+          "phase": {"enum": ["startup", "tool"]},
+          "tool": {"type": ["string", "null"]},
+          "start": {"type": "number"},
+          "end": {"type": "number"}
+        }
+      }
+    },
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}}
+  },
+  "$defs": {
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "ts", "pid", "raw", "ret", "errno", "phase", "tool"],
+      "properties": {
+        "kind": {"enum": ["open", "connect", "exec", "proxy"]},
+        "source": {"enum": ["strace", "proxy"]},
+        "ts": {"type": "number"},
+        "pid": {"type": ["integer", "null"]},
+        "raw": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "ret": {"type": ["integer", "null"], "description": "Syscall return value; null if unknown (process died) or proxy."},
+        "errno": {"type": ["string", "null"]},
+        "phase": {"enum": ["startup", "tool", "between", "unknown"]},
+        "tool": {"type": ["string", "null"]},
+        "path": {"type": "string"},
+        "flags": {"type": "string"},
+        "family": {"type": "string"},
+        "address": {"type": "string"},
+        "port": {"type": ["integer", "null"]},
+        "filename": {"type": "string"},
+        "argv": {"type": "array", "items": {"type": "string"}},
+        "method": {"type": "string"},
+        "host": {"type": "string"},
+        "target": {"type": "string"},
+        "infra": {"type": "boolean", "description": "connect() to sandbox infrastructure (proxy sink or Docker DNS)."},
+        "launcher": {"type": "boolean", "description": "The launcher's own execve of the server."}
+      }
+    }
+  }
+}

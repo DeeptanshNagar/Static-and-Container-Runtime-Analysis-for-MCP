@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scram"
+version = "0.1.0"
+description = "Static and Container Runtime Analysis for MCP (B.Tech major project)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["mcp==1.30.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "jsonschema>=4"]
+
+[project.scripts]
+scram = "scram.cli:main"
+
+[tool.setuptools]
+packages = ["scram"]
+
+[tool.setuptools.package-data]
+scram = ["schema/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "docker: needs a working Docker daemon (sandbox end-to-end tests)",
+]
