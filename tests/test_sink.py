@@ -25,17 +25,13 @@ def free_port():
 def sink(tmp_path):
     port, log = free_port(), tmp_path / "proxy.log"
     proc = subprocess.Popen([sys.executable, "-I", str(SINK), str(port), str(log)])
-    for _ in range(50):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
-            break
-        except OSError:
-            time.sleep(0.1)
-    for _ in range(50):           # wait until the probe's "<empty>" line is written...
-        if log.exists() and "<empty>" in log.read_text():
-            break
-        time.sleep(0.1)
-    log.write_text("")            # ...then drop it
+    # sink.py creates the log only after the socket is bound and listening,
+    # so the file existing means connections will be accepted. No probe needed.
+    deadline = time.time() + 30
+    while not log.exists():
+        assert proc.poll() is None, "sink exited during startup"
+        assert time.time() < deadline, "sink did not start within 30 s"
+        time.sleep(0.05)
     yield port, log
     proc.terminate()
     proc.wait(5)

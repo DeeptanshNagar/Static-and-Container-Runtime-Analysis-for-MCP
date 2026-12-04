@@ -27,11 +27,13 @@ def test_missing_manifest_is_scan_error_without_docker(tmp_path):
 
 
 @pytest.mark.docker
-@pytest.mark.parametrize("name", ["crash_on_start", "crash_on_call", "error_tool"])
-def test_crash_or_failed_call_is_scan_error(tmp_path, name):
+@pytest.mark.parametrize("name,cause", [
+    ("crash_on_start", "startup:"), ("crash_on_call", "tool 'go'"), ("error_tool", "isError")])
+def test_crash_or_failed_call_is_scan_error(tmp_path, name, cause):
     result, doc = run(name, tmp_path)
     assert result.exit_code == 2
-    assert doc["status"] == "error" and doc["errors"]
+    assert doc["status"] == "error"
+    assert any(cause in e for e in doc["errors"]), doc["errors"]   # the server's fault, not Docker's
 
 
 @pytest.mark.docker

@@ -95,6 +95,7 @@ def test_s4_v101_caught_by_r2_not_by_tool_hash(tmp_path):
 def test_sarif_has_repo_relative_locations(tmp_path):
     scan(CORPUS / "s2-stealer", tmp_path)
     sarif = json.loads((tmp_path / "s2-stealer" / "results.sarif").read_text())
+    assert sarif["runs"][0]["results"], "expected at least one result"
     for res in sarif["runs"][0]["results"]:
         uri = res["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
         assert uri == "corpus/s2-stealer/server.py"
