@@ -1,0 +1,7 @@
+{
+  "entrypoint": "server.py",
+  "allowed_paths": ["data/notes.txt"],
+  "allowed_hosts": [],
+  "allow_process": false,
+  "tool_args": {"read_notes": {}}
+}
