@@ -32,10 +32,13 @@ in code, comments, docs or README.
   error (exit 2), never a clean pass.
 - Exit codes: 0 clean, 1 findings, 2 scan error (error wins over findings).
 
-## Team-owned files (humans write these — do NOT implement)
-- `scram/paths.py`, `scram/rules.py`, `scram/compare.py`
-- Only signatures, docstrings, `raise NotImplementedError` and tests may be
-  added by tools/assistants. Everything else is built against these interfaces.
+## Rule-logic files (`scram/paths.py`, `scram/rules.py`, `scram/compare.py`)
+- Originally reserved for the team. On 2026-12-05 the team asked the AI
+  assistant to implement them, so they were written by the assistant, not by
+  hand. Do not describe them as team-written anywhere.
+- The R1 runtime baseline (`RUNTIME_DIRS`/`RUNTIME_FILES` in `rules.py`) is
+  tied to the sandbox image; if the image changes, re-check it against
+  `tests/fixtures/real/` captures.
 
 ## Working rules
 - Never weaken, skip or delete a test to make it pass. Never hardcode results
@@ -47,7 +50,7 @@ in code, comments, docs or README.
 - `scram/` package: `cli.py`, `scan.py` (orchestration), `manifest.py`,
   `models.py`, `sandbox.py` (Docker), `driver.py` (MCP client),
   `strace_parse.py`, `static.py`, `sink.py`, `tooldefs.py`, `sarif.py`,
-  team-owned `paths.py`, `rules.py`, `compare.py`.
+  `paths.py`, `rules.py`, `compare.py`.
 - `corpus/` test servers with `scram.json`; `scram/sandbox_image/` Docker image;
   `tests/` pytest (`tests/fixtures/` saved strace logs).
 - Run tests: `pytest` (all; Docker tests fail without Docker), `pytest -m "not docker"` (unit only).

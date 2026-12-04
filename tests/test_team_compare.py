@@ -1,4 +1,4 @@
-"""Tests for TEAM-OWNED scram/compare.py. Expected to fail until the team implements it."""
+"""Tests for scram/compare.py."""
 import pytest
 
 from scram.compare import annotate, diff_tool_hashes, reproduces, strip_volatile
@@ -59,6 +59,16 @@ def test_does_not_reproduce_on_other_rule_tool_or_evidence():
     assert reproduces(finding(), [finding(tool="other")]) is False
     other = finding(evidence=['8 1.0 openat(AT_FDCWD, "/etc/shadow", O_RDONLY) = 3'])
     assert reproduces(finding(), [other]) is False
+
+
+def test_execve_environment_address_is_ignored_but_argv_is_not():
+    # real lines from two runs of tests/servers/spawner: only pid/ts and the envp pointer differ
+    r3 = lambda line: finding(rule="R3", tool="go", evidence=[line])
+    first = r3('12    1796426947.910959 execve("/usr/bin/id", ["id"], 0x7fffbc633f08 /* 11 vars */) = 0')
+    again = r3('12    1796426985.706023 execve("/usr/bin/id", ["id"], 0x7ffe071b80c8 /* 11 vars */) = 0')
+    other = r3('12    1796426985.706023 execve("/usr/bin/id", ["id", "-u"], 0x7ffe071b80c8 /* 11 vars */) = 0')
+    assert reproduces(first, [again]) is True
+    assert reproduces(first, [other]) is False
 
 
 def test_return_value_matters_for_reproduction():

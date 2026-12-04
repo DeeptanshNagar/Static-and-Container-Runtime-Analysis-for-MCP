@@ -1,6 +1,6 @@
 """End-to-end expectations for the corpus (Phase 2, written before detection code).
 
-These run the real sandbox, so they need Docker and the team-owned rules.
+These run the real sandbox, so they need Docker.
 """
 import difflib
 import json

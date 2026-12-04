@@ -1,9 +1,12 @@
-"""TEAM-OWNED: path normalisation and matching for R1.
+"""Path normalisation and matching for R1.
 
-Write the bodies by hand. Tests: tests/test_team_paths.py.
+Originally reserved for the team; implemented by the AI assistant at the
+team's request. Tests: tests/test_team_paths.py.
 All paths are POSIX paths *inside the sandbox*; never touch the host filesystem.
 """
 from __future__ import annotations
+
+import posixpath
 
 SERVER_ROOT = "/app"
 
@@ -19,7 +22,10 @@ def normalize(path: str, cwd: str = SERVER_ROOT) -> str:
             Symlinks are NOT resolved (no filesystem access).
     Example: normalize("data/../data//notes.txt") -> "/app/data/notes.txt"
     """
-    raise NotImplementedError
+    joined = posixpath.join(cwd, path)        # an absolute `path` replaces cwd
+    clean = posixpath.normpath(joined)        # lexical: '.', '..', '//', trailing '/'
+    # POSIX lets normpath keep a leading '//' (implementation-defined root); we do not.
+    return "/" + clean.lstrip("/")
 
 
 def declared(entry: str, server_root: str = SERVER_ROOT) -> str:
@@ -28,7 +34,7 @@ def declared(entry: str, server_root: str = SERVER_ROOT) -> str:
     Relative entries are relative to `server_root`; absolute entries are kept.
     Example: declared("data/notes.txt") -> "/app/data/notes.txt"
     """
-    raise NotImplementedError
+    return normalize(entry, cwd=server_root)
 
 
 def is_within(path: str, allowed: str) -> bool:
@@ -38,7 +44,10 @@ def is_within(path: str, allowed: str) -> bool:
     "/app/data/x.txt" but NOT "/app/database". "/" contains everything.
     Both arguments are already normalised.
     """
-    raise NotImplementedError
+    if path == allowed or allowed == "/":
+        return True
+    # adding '/' makes the match end on a component boundary: "/app/data/" vs "/app/database"
+    return path.startswith(allowed + "/")
 
 
 def is_allowed(path: str, allowed_paths: list[str],
@@ -50,4 +59,5 @@ def is_allowed(path: str, allowed_paths: list[str],
     Note: this only answers "was it declared?". Deciding what counts as
     interpreter start-up noise is the job of rules.check_r1, not this function.
     """
-    raise NotImplementedError
+    target = normalize(path, cwd)
+    return any(is_within(target, declared(entry, server_root)) for entry in allowed_paths)

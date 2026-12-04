@@ -20,8 +20,7 @@ jobs:
           python-version: "3.12"
       - run: bash scripts/rootless-docker.sh
       - run: python -m pip install -e ".[dev]"
-      # Full suite including Docker end-to-end tests. Tests for the team-owned
-      # files (paths.py, rules.py, compare.py) fail until the team writes them.
+      # Full suite: unit tests and Docker end-to-end tests.
       - run: python -m pytest -q
 
   scan:

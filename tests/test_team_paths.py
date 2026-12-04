@@ -1,4 +1,4 @@
-"""Tests for TEAM-OWNED scram/paths.py. Expected to fail until the team implements it."""
+"""Tests for scram/paths.py."""
 import pytest
 
 from scram.paths import declared, is_allowed, is_within, normalize

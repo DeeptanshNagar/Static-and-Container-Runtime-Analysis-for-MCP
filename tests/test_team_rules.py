@@ -1,4 +1,4 @@
-"""Tests for TEAM-OWNED scram/rules.py. Expected to fail until the team implements it.
+"""Tests for scram/rules.py.
 
 Observations come from the saved strace fixtures (tests/fixtures), annotated
 exactly as the scanner does it (timeline.assign_phases / mark_infra).

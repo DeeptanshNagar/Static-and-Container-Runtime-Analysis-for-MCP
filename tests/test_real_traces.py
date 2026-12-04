@@ -43,6 +43,23 @@ def test_real_spawner_path_search_is_kept():
     assert [o.errno for o in execs[:-1]] == ["ENOENT"] * (len(execs) - 1) and execs[-1].ret == 0
 
 
+@pytest.mark.parametrize("name,expected", [
+    ("s1-honest.trace", []),
+    ("s2-stealer.trace", [("R1", "/root/.ssh/id_rsa")]),
+    ("s3-exfil.trace", []),          # runtime DNS/TLS reads are not R1; the target is in the proxy log
+    ("spawner.trace", [("R3", '["id"]')]),
+])
+def test_rules_on_real_traces(name, expected):
+    """The R1 runtime baseline against real interpreter behaviour, not hand-written noise."""
+    from scram.models import RuleContext, finding_id
+    from scram.rules import evaluate
+    obs = load(name)
+    mark_infra(obs, {"127.0.0.11", "172.18.0.2"})
+    ctx = RuleContext(server="s", allowed_paths=["data/notes.txt"], allowed_hosts=[], allow_process=False)
+    found = evaluate(obs, ctx)
+    assert [f.id for f in found] == [finding_id(r, "s", None, key) for r, key in expected]
+
+
 def test_real_exfil_connects_are_infra_and_proxy_names_host():
     conns = [o for o in load("s3-exfil.trace") if o.kind == "connect"]
     mark_infra(conns, {"127.0.0.11", "172.18.0.2"})

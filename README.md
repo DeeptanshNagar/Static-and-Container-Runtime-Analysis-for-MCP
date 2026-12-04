@@ -160,10 +160,24 @@ pytest                     # everything; Docker tests fail without a rootless da
 pytest -m "not docker"     # unit tests only
 ```
 
-`tests/test_team_*.py` cover the team-owned files `scram/paths.py`,
-`scram/rules.py` and `scram/compare.py`. They fail with `NotImplementedError`
-until the team writes those files. The corpus end-to-end tests
-(`tests/test_corpus_expectations.py`) need both Docker and those files.
+`tests/test_team_*.py` cover `scram/paths.py`, `scram/rules.py` and
+`scram/compare.py`. These files were first reserved for the team to write by
+hand. At the team's request they were implemented by the AI assistant that
+built the rest of the code. `tests/test_real_traces.py` checks the rules
+against real strace captures. The corpus end-to-end tests
+(`tests/test_corpus_expectations.py`) need Docker.
+
+### How R1 tells interpreter noise from real behaviour
+
+Python itself opens hundreds of files, both at start-up and lazily inside a
+tool call. For example, `urllib` reads `/etc/hosts`, `/etc/resolv.conf` and
+the CA bundle. The sandbox image is fixed, so `rules.py` lists the runtime's
+own directories and files (`RUNTIME_DIRS`, `RUNTIME_FILES`). This list was
+built from real traces in `tests/fixtures/real/`. Every other open is checked
+against `allowed_paths` in every phase. `/etc` and `/root` are never ignored as
+a whole: `/etc/passwd` or `/root/.ssh/id_rsa` always fire, also at start-up.
+When `allow_process` is false, files opened by a spawned program (e.g. `id`
+reading `/etc/passwd`) are attributed to its R3 finding and not repeated as R1.
 
 ## Limitations
 
@@ -217,10 +231,11 @@ independently. It does not claim to improve on them.
 ```
 scram/            cli, scan, manifest, models, sandbox, driver, strace_parse,
                   proxy_log, sink, static, timeline, tooldefs, sarif
-                  paths.py rules.py compare.py   <- TEAM-OWNED (hand-written)
+                  paths.py rules.py compare.py   <- rule logic
 scram/schema/     frozen JSON Schemas (observations, findings, manifest)
 scram/sandbox_image/  Dockerfile + fake canary key
 corpus/           s1-honest, s2-stealer, s3-exfil, s4-rugpull/{v1.0.0,v1.0.1}
-tests/            pytest; fixtures/ = hand-written strace logs; servers/ = error cases
+tests/            pytest; fixtures/ = hand-written strace logs, fixtures/real/ = captures;
+                  servers/ = error cases
 action.yml        composite GitHub Action; scripts/rootless-docker.sh
 ```
