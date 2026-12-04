@@ -1,0 +1,8 @@
+7     1733300000.100000 execve("/usr/local/bin/python3", ["python3", "-u", "/app/server.py"], 0x7ffd0a1b2c30 /* 13 vars */) = 0
+8     1733300001.500000 connect(5, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT (No such file or directory)
+8     1733300001.500100 connect(5, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.11")}, 16) = 0
+8     1733300001.501000 connect(5, {sa_family=AF_INET, sin_port=htons(8080), sin_addr=inet_addr("172.18.0.2")}, 16) = 0
+8     1733300001.600000 connect(6, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr("1.1.1.1")}, 16) = -1 ENETUNREACH (Network is unreachable)
+8     1733300001.700000 connect(6, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2606:4700::1111", &sin6_addr), sin6_scope_id=0}, 28) = -1 ENETUNREACH (Network is unreachable)
+8     1733300001.800000 connect(7, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("10.9.9.9")}, 16 <unfinished ...>
+7     1733300001.900000 +++ killed by SIGKILL +++

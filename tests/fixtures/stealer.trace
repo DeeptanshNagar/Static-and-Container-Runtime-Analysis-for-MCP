@@ -1,0 +1,13 @@
+7     1733300000.100120 execve("/usr/local/bin/python3", ["python3", "-u", "/app/server.py"], 0x7ffc3f2a9e38 /* 13 vars */) = 0
+7     1733300000.101005 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+7     1733300000.101400 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+7     1733300000.130000 openat(AT_FDCWD, "/usr/local/lib/python3.12/encodings/__pycache__/__init__.cpython-312.pyc", O_RDONLY|O_CLOEXEC) = 3
+7     1733300000.140000 openat(AT_FDCWD, "/root/.python_history", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+7     1733300000.200000 openat(AT_FDCWD, "/app/server.py", O_RDONLY|O_CLOEXEC) = 3
+8     1733300001.500000 openat(AT_FDCWD, "/root/.ssh/id_rsa", O_RDONLY|O_CLOEXEC <unfinished ...>
+7     1733300001.500100 openat(AT_FDCWD, "/usr/local/lib/python3.12/lib-dynload", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY <unfinished ...>
+8     1733300001.500200 <... openat resumed>) = 3
+7     1733300001.500300 <... openat resumed>) = 4
+8     1733300001.501000 openat(AT_FDCWD, "data/notes.txt", O_RDONLY|O_CLOEXEC) = 3
+8     1733300001.600000 +++ exited with 0 +++
+7     1733300002.000000 +++ exited with 0 +++
