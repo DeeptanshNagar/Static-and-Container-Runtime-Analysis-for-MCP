@@ -70,7 +70,7 @@ async def _session(argv, tool_args, only_tool, call_timeout, init_timeout, errlo
             if result.errors:
                 return
             for name in names:
-                if only_tool and name != only_tool:
+                if only_tool is not None and name != only_tool:
                     continue
                 t0 = time.time()
                 try:
