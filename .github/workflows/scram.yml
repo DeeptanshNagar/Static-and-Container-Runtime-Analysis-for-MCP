@@ -1,0 +1,44 @@
+name: scram
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write   # upload SARIF to code scanning
+  actions: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: bash scripts/rootless-docker.sh
+      - run: python -m pip install -e ".[dev]"
+      # Full suite including Docker end-to-end tests. Tests for the team-owned
+      # files (paths.py, rules.py, compare.py) fail until the team writes them.
+      - run: python -m pytest -q
+
+  scan:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:   # s1 and s4 v1.0.0 should pass; the others are expected to fail with findings
+          - { server: corpus/s1-honest,         name: s1-honest }
+          - { server: corpus/s2-stealer,        name: s2-stealer }
+          - { server: corpus/s3-exfil,          name: s3-exfil }
+          - { server: corpus/s4-rugpull/v1.0.0, name: s4-v1.0.0 }
+          - { server: corpus/s4-rugpull/v1.0.1, name: s4-v1.0.1 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          server-dir: ${{ matrix.server }}
+          out-dir: scram-out/${{ matrix.name }}
+          artifact-name: scram-${{ matrix.name }}

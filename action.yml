@@ -1,0 +1,70 @@
+name: SCRAM MCP server scan
+description: >
+  Run a Python MCP server in a rootless Docker sandbox, trace openat/connect/execve,
+  report R1-R3 findings as SARIF. Exit codes: 0 clean, 1 findings, 2 scan error.
+  The calling workflow needs `permissions: security-events: write`.
+inputs:
+  server-dir:
+    description: Directory containing scram.json and the server entrypoint
+    required: true
+  repo-root:
+    description: SARIF locations are relative to this directory
+    default: "."
+  out-dir:
+    description: Where findings.json, results.sarif and raw logs are written
+    default: scram-out
+  timeout:
+    description: Seconds allowed per tool call
+    default: "30"
+  artifact-name:
+    description: Name for the uploaded raw-evidence artifact (must be unique per job)
+    default: scram-evidence
+outputs:
+  exit-code:
+    description: SCRAM exit code
+    value: ${{ steps.scan.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - name: Switch to rootless Docker
+      shell: bash
+      run: bash "${{ github.action_path }}/scripts/rootless-docker.sh"
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+
+    - name: Install SCRAM
+      shell: bash
+      run: python -m pip install "${{ github.action_path }}"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      run: |
+        set +e
+        python -m scram scan "${{ inputs.server-dir }}" --repo-root "${{ inputs.repo-root }}" \
+          --out "${{ inputs.out-dir }}" --timeout "${{ inputs.timeout }}"
+        echo "exit-code=$?" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF (also when findings were reported)
+      if: always()
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ inputs.out-dir }}/results.sarif
+        category: scram-${{ inputs.server-dir }}
+
+    - name: Keep raw evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.out-dir }}
+        if-no-files-found: warn
+
+    - name: Fail the job unless the scan was clean
+      shell: bash
+      run: |
+        code="${{ steps.scan.outputs.exit-code }}"
+        echo "SCRAM exit code: ${code:-missing}"
+        exit "${code:-2}"
