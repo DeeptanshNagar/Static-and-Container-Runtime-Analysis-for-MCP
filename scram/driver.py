@@ -49,8 +49,8 @@ def check_tool_args(listed: list[str], tool_args: dict[str, dict]) -> list[str]:
     return errors
 
 
-async def _session(argv, tool_args, only_tool, call_timeout, init_timeout, errlog, result):
-    params = StdioServerParameters(command=argv[0], args=argv[1:])
+async def _session(argv, tool_args, only_tool, call_timeout, init_timeout, errlog, env, result):
+    params = StdioServerParameters(command=argv[0], args=argv[1:], env=env)
     start = time.time()
     async with stdio_client(params, errlog=errlog) as (read, write):
         async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=init_timeout)) as s:
@@ -86,12 +86,12 @@ async def _session(argv, tool_args, only_tool, call_timeout, init_timeout, errlo
 
 async def drive(argv: list[str], tool_args: dict[str, dict], only_tool: str | None = None,
                 call_timeout: float = 30, init_timeout: float = 60,
-                errlog: TextIO = sys.stderr) -> DriveResult:
+                errlog: TextIO = sys.stderr, env: dict[str, str] | None = None) -> DriveResult:
     result = DriveResult()
     budget = init_timeout + call_timeout * (len(tool_args) + 1) + 30
     try:
         with anyio.fail_after(budget):
-            await _session(argv, tool_args, only_tool, call_timeout, init_timeout, errlog, result)
+            await _session(argv, tool_args, only_tool, call_timeout, init_timeout, errlog, env, result)
     except BaseException as exc:  # noqa: BLE001 - every failure is a scan error
         if isinstance(exc, (KeyboardInterrupt, SystemExit)):
             raise
