@@ -72,6 +72,16 @@ class Finding:
         return d
 
 
+@dataclass
+class RuleContext:
+    """Everything a rule needs besides the observations."""
+    server: str                       # label used in findings, e.g. "corpus/s2-stealer"
+    allowed_paths: list[str]          # from scram.json (relative entries are relative to server_root)
+    allowed_hosts: list[str]          # from scram.json: "host" or "host:port"
+    allow_process: bool               # from scram.json
+    server_root: str = "/app"         # where the server code lives inside the sandbox
+
+
 def finding_id(rule_id: str, server: str, tool: str | None, key: str) -> str:
     """Stable id: same rule + server + tool + key gives the same id on every run.
 

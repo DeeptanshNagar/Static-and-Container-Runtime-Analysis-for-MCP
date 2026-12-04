@@ -26,7 +26,7 @@ def test_stealer_log_merges_unfinished_and_resumed_by_pid():
 
 def test_failed_open_keeps_return_value_and_errno():
     obs, _ = load("stealer.trace")
-    hist = [o for o in obs if o.path == "/root/.python_history"][0]
+    hist = [o for o in obs if o.path == "/usr/local/bin/pyvenv.cfg"][0]
     assert (hist.ret, hist.errno) == (-1, "ENOENT")
 
 
