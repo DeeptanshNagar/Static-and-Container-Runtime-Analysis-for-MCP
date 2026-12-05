@@ -130,6 +130,8 @@ On native Ubuntu 24.04 you may also need
 non-interactively on GitHub runners.
 </details>
 
+For a guided live demonstration of every rule, see **[Runner.md](Runner.md)**.
+
 ### Commands
 
 ```bash
