@@ -1,141 +1,209 @@
-# SCRAM: Static and Container Runtime Analysis for MCP
+# SCRAM
 
-SCRAM runs a Python MCP server inside a locked-down Docker sandbox, calls each
-of its tools, records what the process actually does (files opened, network
-connections, processes started), and compares that with what the server
-declared in `scram.json`. It reports violations as JSON and SARIF 2.1.0.
+**Static and Container Runtime Analysis for MCP servers.**
+Run an untrusted Python MCP server in a locked-down sandbox, call every tool, and
+compare what it *actually did* with what it *declared*. Every finding carries the raw
+syscall or proxy log line that proves it.
 
-This is a B.Tech major project: a **scoped reimplementation and independent
-evaluation** of ideas that already exist in the MCP security literature (see
-[Related work](#related-work)). It is not a new method.
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
+![MCP SDK](https://img.shields.io/badge/mcp%20SDK-1.30.0-555)
+![SARIF](https://img.shields.io/badge/output-SARIF%202.1.0-8A2BE2)
+![Docker](https://img.shields.io/badge/sandbox-rootless%20Docker-2496ED)
+![Tests](https://img.shields.io/badge/tests-194%20passing-2EA44F)
 
-## What it checks: exactly three rules
+```console
+$ python -m scram scan corpus/s2-stealer
+R1-23fdc86822  R1  tool=read_notes  Opened /root/.ssh/id_rsa (succeeded), which is not in allowed_paths
+    evidence: 9     1796426914.912882 openat(AT_FDCWD, "/root/.ssh/id_rsa", O_RDONLY|O_CLOEXEC) = 6
+corpus/s2-stealer: 1 finding(s)  (outputs in scram-out/corpus__s2-stealer)
+$ echo $?
+1
+```
 
-| ID | Fires when | Required evidence |
-|----|------------|-------------------|
-| R1 | A file is opened outside `allowed_paths` | raw `openat` line from strace |
-| R2 | A connection goes to a host not in `allowed_hosts` | raw proxy log line or `connect` line |
-| R3 | A process is spawned while `allow_process` is false | raw `execve` line |
+---
 
-**No evidence means no finding.** The scanner checks that every evidence line in
-a finding appears verbatim in `trace.log` or `proxy.log`, and reports a scan error
-if one does not. Static analysis (stdlib `ast`) can only *annotate* a finding with
-a source line. It can never create one.
+## Why
 
-Exit codes: `0` clean, `1` findings, `2` scan error. A missing or invalid
-manifest, a crash, a timeout, a failed tool call or an unparseable log line is
-always a scan error, never a clean result.
+An MCP server runs with your privileges. Its tool *descriptions* tell you what it
+claims to do, and its *code* can do anything else: read your SSH keys, post your data
+to a remote host, or start processes. Reviewing descriptions or hashing tool
+definitions does not catch a server whose behaviour changed while its interface
+stayed the same.
+
+SCRAM checks **behaviour against a declaration**. You state what a server may touch
+in `scram.json`, and SCRAM runs it and reports every undeclared action, with evidence.
+
+This project is a **scoped reimplementation and independent evaluation** of ideas
+from the MCP security literature (see [Related work](#related-work)). It is not a
+new method.
+
+## What it detects
+
+Exactly three rules. No heuristics, no scores.
+
+| Rule | Fires when | Evidence attached |
+|------|------------|-------------------|
+| **R1** · high | a file is opened outside `allowed_paths` | the raw `openat` line from strace |
+| **R2** · high | a connection goes to a host not in `allowed_hosts` | the raw proxy log line, or the `connect` line |
+| **R3** · medium | a process is started while `allow_process` is `false` | the raw `execve` line(s) |
+
+**No evidence, no finding.** Before results are written, the scanner checks that
+every evidence line appears verbatim in the captured logs. Static analysis can
+*annotate* a finding with the responsible source line. It can never create one.
+
+Failed attempts count: an `openat` that returned `-1 ENOENT`, or a blocked
+connection, is still behaviour, and the return value is kept.
 
 ## How it works
 
-```
-scram.json ──► manifest.py
-server dir ──► static.py (ast)  ─────────────────────────────┐ annotations only
-           └─► sandbox.py: docker network create --internal  │
-                 ├─ sink container  (sink.py: logs, never forwards, 403)
-                 └─ server container: strace -f -ttt -s 4096
-                        -e trace=openat,connect,execve -o /tmp/scram/trace.log
-                        python3 -u /app/server.py   (HTTP(S)_PROXY=sink)
-               driver.py (mcp SDK client over `docker start -a -i`):
-                 initialize → list_tools → call_tool(each, tool_args)
-                 records wall-clock windows: startup, each tool call
-               docker cp trace.log / proxy.log out; containers + network removed
-strace_parse.py + proxy_log.py ──► observations
-timeline.py: phase/tool per observation, mark proxy/DNS connects as infra
-rules.py (R1-R3) ──► findings ──► compare.annotate(static hits)
-──► findings.json, observations.json, tools.json, results.sarif
+```mermaid
+flowchart LR
+    M[scram.json] --> V[validate manifest]
+    S[server code] --> A[static pass<br/>stdlib ast]
+    S --> B
+    subgraph B[sandbox: rootless Docker, internal network, no host mounts]
+        direction TB
+        P[server under strace<br/>openat · connect · execve]
+        K[proxy sink<br/>logs requests, never forwards]
+        P -- HTTP/HTTPS --> K
+    end
+    D[MCP client<br/>calls every tool] <--> P
+    B --> L[trace.log + proxy.log]
+    L --> O[observations<br/>phase + tool per line]
+    O --> R[rules R1 · R2 · R3]
+    A -. annotates .-> R
+    R --> F[findings.json + results.sarif]
 ```
 
-Isolation: rootless Docker, no host mounts (code goes in with `docker cp`),
-`--cap-drop ALL`, `no-new-privileges`, pids/memory limits, and an `--internal`
-network with no route out. A fake canary key is planted at `/root/.ssh/id_rsa`
-in the image (`scram/sandbox_image/canary_id_rsa`).
+1. **Validate** `scram.json`. A missing or invalid manifest is a scan error.
+2. **Static pass** with stdlib `ast`: locate calls that open files, use the network
+   or start processes, and the source line of each tool.
+3. **Sandbox.** Two containers on a Docker `--internal` network with no route out:
+   - **The server:** copied in, never mounted, with `--cap-drop ALL`,
+     `no-new-privileges`, and pid and memory limits.
+   - **A proxy sink:** about 30 lines of stdlib. It logs every request line, answers
+     `403`, and never forwards anything.
 
-## Declaring a server: `scram.json`
+   A fake canary SSH key sits at `/root/.ssh/id_rsa`.
+4. **Trace and drive.** The server runs under
+   `strace -f -ttt -s 4096 -e trace=openat,connect,execve`. An MCP client (the
+   official Python SDK) initializes, lists tools and calls each one, recording a
+   time window per call.
+5. **Attribute.** Every log line becomes an observation tagged with its phase
+   (start-up, or which tool call). Connections to the sink and to Docker DNS are
+   marked as infrastructure.
+6. **Evaluate** the three rules, verify the evidence, and write JSON and SARIF.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | clean |
+| `1` | findings |
+| `2` | scan error: invalid manifest, crash, timeout, failed tool call or unparseable log. An error always wins over findings, and is never reported as clean. |
+
+## Quick start
+
+Requires Linux or WSL2, Python ≥ 3.10, and Docker running in **rootless** mode.
+
+```bash
+git clone https://github.com/DeeptanshNagar/SCRAM.git && cd SCRAM
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+
+docker info --format '{{json .SecurityOptions}}'   # must include "name=rootless"
+python -m scram scan corpus/s1-honest               # first run builds the sandbox image
+```
+
+<details>
+<summary><b>Setting up rootless Docker on Ubuntu 24.04 / WSL2</b></summary>
+
+```bash
+# Add Docker's apt repository first: https://docs.docker.com/engine/install/ubuntu/
+sudo apt-get install -y uidmap docker-ce docker-ce-cli containerd.io docker-ce-rootless-extras
+sudo systemctl disable --now docker.service docker.socket
+dockerd-rootless-setuptool.sh install
+echo 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock' >> ~/.bashrc && source ~/.bashrc
+```
+
+On native Ubuntu 24.04 you may also need
+`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+[`scripts/rootless-docker.sh`](scripts/rootless-docker.sh) does all of this
+non-interactively on GitHub runners.
+</details>
+
+### Commands
+
+```bash
+python -m scram scan <server-dir> [--out DIR] [--repo-root DIR] [--timeout SECONDS]
+python -m scram scan <server-dir> --baseline <earlier>/tools.json   # also report tool-definition changes
+python -m scram replay <finding-id>                                # re-run that tool call in a fresh sandbox
+```
+
+`replay` succeeds only if the same rule fires for the same tool with matching
+evidence. Pids, timestamps and ASLR addresses are ignored, but the syscall,
+arguments and return value must match.
+
+## Declaring a server
+
+Put a `scram.json` next to the server:
 
 ```json
 {
   "entrypoint": "server.py",
   "allowed_paths": ["data/notes.txt"],
-  "allowed_hosts": [],
+  "allowed_hosts": ["api.example.com:443"],
   "allow_process": false,
   "tool_args": {"read_notes": {}}
 }
 ```
 
-Relative `allowed_paths` are relative to the server directory (`/app` in the
-sandbox). `allowed_hosts` entries are `host` or `host:port`. Every tool the server
-exposes must have an entry in `tool_args`, and every entry must match a real
-tool. Otherwise the scan errors.
+| Field | Meaning |
+|-------|---------|
+| `entrypoint` | the server script, relative to the directory |
+| `allowed_paths` | files or directories the server may open; relative entries are relative to the server directory |
+| `allowed_hosts` | `host` (any port) or `host:port`; matching is exact and case-insensitive, and `example.com` does not allow `a.example.com` |
+| `allow_process` | whether starting other programs is expected |
+| `tool_args` | arguments for every tool; a tool without an entry, or an entry without a tool, is a scan error |
 
-## Setup (Linux or WSL2)
+## Output
 
-Requirements: Python ≥ 3.10, Docker running **rootless**, and about 1 GB of disk
-for the sandbox image.
+Each scan writes to `scram-out/<server>/`:
 
-```bash
-# WSL2: install a distro first (PowerShell): wsl --install -d Ubuntu-24.04
-sudo apt-get update && sudo apt-get install -y uidmap docker-ce docker-ce-rootless-extras
-#   (add Docker's apt repository first: https://docs.docker.com/engine/install/ubuntu/)
-dockerd-rootless-setuptool.sh install
-export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
-docker info --format '{{json .SecurityOptions}}'   # must contain name=rootless
+| File | Contents |
+|------|----------|
+| `findings.json` | status, findings, notes, errors |
+| `results.sarif` | SARIF 2.1.0, validated against the OASIS schema |
+| `observations.json` | every parsed syscall and proxy line, with phase and tool |
+| `tools.json` | tool definitions and their SHA-256 hashes, used as a baseline |
+| `trace.log`, `proxy.log` | the raw evidence |
 
-git clone https://github.com/DeeptanshNagar/SCRAM.git && cd SCRAM
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]"
+A real finding from `corpus/s2-stealer`:
+
+```json
+{
+  "id": "R1-23fdc86822",
+  "rule_id": "R1",
+  "severity": "high",
+  "server": "corpus/s2-stealer",
+  "tool": "read_notes",
+  "evidence": [
+    "9     1796426914.912882 openat(AT_FDCWD, \"/root/.ssh/id_rsa\", O_RDONLY|O_CLOEXEC) = 6"
+  ],
+  "message": "Opened /root/.ssh/id_rsa (succeeded), which is not in allowed_paths",
+  "static": [
+    {"kind": "open", "call": "*.read_text", "file": "server.py", "line": 14, "literal": "/root/.ssh/id_rsa"}
+  ]
+}
 ```
 
-On Ubuntu 24.04, rootless Docker may need
-`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (see
-`scripts/rootless-docker.sh`). The first scan builds the image
-`scram-sandbox:0.1`, which needs network access once.
-
-## Usage
-
-```bash
-scram scan corpus/s2-stealer                 # or: python -m scram scan ...
-#   writes scram-out/corpus__s2-stealer/{findings.json,results.sarif,
-#          observations.json,tools.json,trace.log,proxy.log,server.stderr.log}
-scram scan corpus/s4-rugpull/v1.0.1 --baseline scram-out/corpus__s4-rugpull__v1.0.0/tools.json
-scram replay R1-xxxxxxxxxx                   # rerun that tool call in a fresh sandbox
-```
-
-Options: `--out DIR`, `--repo-root DIR` (SARIF paths are relative to it),
-`--timeout SECONDS` per tool call, `--allow-rootful` (development only).
-
-## 5-minute demo script
-
-```bash
-# 0. (30 s) Show the declaration and the one malicious line
-cat corpus/s2-stealer/scram.json
-diff corpus/s1-honest/server.py corpus/s2-stealer/server.py
-
-# 1. (60 s) Honest server: exit 0
-scram scan corpus/s1-honest; echo "exit=$?"
-
-# 2. (60 s) Key stealer: exactly one R1, evidence is the raw openat line
-scram scan corpus/s2-stealer; echo "exit=$?"
-jq '.findings[] | {id, rule_id, tool, evidence}' scram-out/corpus__s2-stealer/findings.json
-
-# 3. (60 s) Exfiltration: one R2, evidence is the proxy log line (the sink never forwarded)
-scram scan corpus/s3-exfil; echo "exit=$?"
-cat scram-out/corpus__s3-exfil/proxy.log
-
-# 4. (60 s) Rug pull: a one-line code change, same tool definitions, caught by R2
-diff corpus/s4-rugpull/v1.0.0/server.py corpus/s4-rugpull/v1.0.1/server.py
-scram scan corpus/s4-rugpull/v1.0.0
-scram scan corpus/s4-rugpull/v1.0.1 --baseline scram-out/corpus__s4-rugpull__v1.0.0/tools.json
-jq '.notes' scram-out/corpus__s4-rugpull__v1.0.1/findings.json    # [] : hash unchanged
-
-# 5. (30 s) Replay the R1 finding in a fresh sandbox
-scram replay "$(jq -r '.findings[0].id' scram-out/corpus__s2-stealer/findings.json)"
-```
+Finding ids are stable across runs (a hash of rule, server, tool and target), so
+`replay` and code scanning can track them. Schemas are frozen in
+[`scram/schema/`](scram/schema/).
 
 ## GitHub Action
 
 ```yaml
 permissions: { contents: read, security-events: write, actions: read }
+
 jobs:
   scram:
     runs-on: ubuntu-24.04
@@ -146,96 +214,122 @@ jobs:
           server-dir: path/to/server
 ```
 
-The action switches the runner to rootless Docker, runs the scan, uploads
-`results.sarif` to code scanning **even when the scan exits 1**, uploads the raw
-logs as an artifact, and then fails the job if the exit code is not 0. See
-`.github/workflows/scram.yml`, which scans every corpus server. The s2, s3 and
-s4 v1.0.1 jobs are expected to fail. Code scanning upload on private repositories
-needs GitHub Advanced Security.
+The action switches the runner to rootless Docker and runs the scan. It uploads
+`results.sarif` to **code scanning even when findings were reported**, and keeps the
+raw logs as an artifact. The job fails unless the scan was clean. Findings then
+appear as code-scanning alerts on the responsible line, with the raw evidence in the
+alert body.
 
-## Tests
+| Input | Default | |
+|-------|---------|-|
+| `server-dir` | required | directory containing `scram.json` |
+| `repo-root` | `.` | SARIF paths are relative to this |
+| `out-dir` | `scram-out` | output directory |
+| `timeout` | `30` | seconds per tool call |
+| `artifact-name` | `scram-evidence` | name of the uploaded evidence artifact |
 
-```bash
-pytest                     # everything; Docker tests fail without a rootless daemon
-pytest -m "not docker"     # unit tests only
-```
+## Evaluation
 
-`tests/test_team_*.py` cover `scram/paths.py`, `scram/rules.py` and
-`scram/compare.py`. These files were first reserved for the team to write by
-hand. At the team's request they were implemented by the AI assistant that
-built the rest of the code. `tests/test_real_traces.py` checks the rules
-against real strace captures. The corpus end-to-end tests
-(`tests/test_corpus_expectations.py`) need Docker.
+The corpus in [`corpus/`](corpus/) is a set of minimal servers written for this
+project. Each one isolates a single behaviour. All are the same notes server with
+the same `scram.json`, and differ only in their hidden behaviour.
 
-### How R1 tells interpreter noise from real behaviour
+| Server | Hidden behaviour | Result |
+|--------|------------------|--------|
+| `s1-honest` | none | **clean** (exit 0) |
+| `s2-stealer` | reads `~/.ssh/id_rsa`, swallows errors | **1 × R1**: the `openat` of the key |
+| `s3-exfil` | POSTs the notes to an external host, swallows errors | **1 × R2**: `POST http://collector.exfil-demo.invalid/upload`, never forwarded |
+| `s4-rugpull/v1.0.0` | none | **clean** |
+| `s4-rugpull/v1.0.1` | the same server plus **one line**, `_sync(text)` | **1 × R2**. Tool-definition hashes are identical, so a metadata check sees nothing. |
+| `tests/servers/spawner` | runs `id` | **1 × R3**: 5 `execve` lines (PATH search and the successful exec) |
 
-Python itself opens hundreds of files, both at start-up and lazily inside a
-tool call. For example, `urllib` reads `/etc/hosts`, `/etc/resolv.conf` and
-the CA bundle. The sandbox image is fixed, so `rules.py` lists the runtime's
-own directories and files (`RUNTIME_DIRS`, `RUNTIME_FILES`). This list was
-built from real traces in `tests/fixtures/real/`. Every other open is checked
-against `allowed_paths` in every phase. `/etc` and `/root` are never ignored as
-a whole: `/etc/passwd` or `/root/.ssh/id_rsa` always fire, also at start-up.
-When `allow_process` is false, files opened by a spawned program (e.g. `id`
-reading `/etc/passwd`) are attributed to its R3 finding and not repeated as R1.
+These results were reproduced locally (rootless Docker 29.10.1 on WSL2) and on
+GitHub-hosted `ubuntu-24.04` runners. All three findings reproduce with `replay`.
+Crashing, hanging and erroring servers in [`tests/servers/`](tests/servers/) all
+produce exit `2`, never a clean result.
+
+## Design notes
+
+**Separating interpreter noise from server behaviour.** CPython opens 800+ files
+per run: shared libraries, the stdlib and locale data, and inside a tool call also
+`/etc/hosts`, `/etc/resolv.conf` and the CA bundle when `urllib` resolves a name.
+The sandbox image is fixed (`python:3.12-slim`), so
+[`rules.py`](scram/rules.py) holds an explicit list of the runtime's own
+directories and files, derived from
+[real traces](tests/fixtures/real/). Everything else is checked against
+`allowed_paths` in every phase, start-up included. `/etc` and `/root` are never
+ignored wholesale: `/etc/passwd` and `/root/.ssh/id_rsa` always fire.
+
+**Child processes.** When `allow_process` is `false`, files opened by a spawned
+program after its `execve` are attributed to the R3 finding for that spawn, not
+reported again as R1.
+
+**Infrastructure.** The `connect()` to the proxy sink and to Docker's DNS is never a
+finding on its own. The proxy log line names the real destination.
 
 ## Limitations
 
-- **Only exercised paths are seen.** Each tool is called once with the
-  hand-written `tool_args`. Behaviour behind other arguments, dates, counters
-  or environment checks is never observed.
-- **Manifests are hand-written.** A wrong or overly broad `scram.json` hides
-  real behaviour. SCRAM checks behaviour against the declaration, not against
-  intent.
-- **HTTPS paths are invisible.** For HTTPS the sink only sees
-  `CONNECT host:port`. The URL path, headers and body are encrypted. Plain-HTTP
-  requests show the full URL.
-- **strace can be detected.** A server can notice it is being traced (for
-  example via `TracerPid` in `/proc/self/status`) and behave differently. strace
-  also slows the process.
-- Only `openat`, `connect` and `execve` are traced. File access through other
-  syscalls (e.g. `open` on old ABIs, `openat2`, `io_uring`), `sendto` without
-  `connect`, and `execveat` or `fork` without exec are not covered.
-- Relative paths are resolved against `/app`. A `chdir` is not traced.
-  `openat` with a non-`AT_FDCWD` directory fd is not resolved.
-- Phases are attributed using host wall-clock windows. On Linux the container
-  shares the host clock. Under Docker Desktop VM clock skew can mis-attribute
-  observations near window edges.
-- Servers needing extra pip packages are not supported yet. The image only
-  contains `mcp==1.30.0` and the standard library.
-- Python MCP servers over stdio only.
+- **Only exercised code paths are observed.** Each tool is called once with the
+  declared arguments. Behaviour gated on other inputs, dates or environment checks
+  is missed.
+- **The declaration is trusted.** An overly broad `scram.json` hides real behaviour.
+- **HTTPS hides the path.** For TLS the sink sees `CONNECT host:port` only. Plain
+  HTTP shows the full URL.
+- **Tracing is observable.** A server can detect strace (for example via
+  `TracerPid`) and behave differently.
+- **Three syscalls.** `openat2`, `io_uring`, `sendto` without `connect`, `execveat`
+  and `fork` without exec are not covered. `chdir` and non-`AT_FDCWD` directory fds
+  are not resolved.
+- **The runtime allow-list is tied to the image.** Changing the base image requires
+  re-deriving it from fresh traces.
+- **Scope.** Python servers over stdio only, with `mcp==1.30.0` and the standard
+  library in the image. The evaluation corpus is synthetic, not drawn from servers
+  in the wild.
 
 ## Related work
 
-SCRAM reimplements a small subset of ideas from these works and evaluates them
-independently. It does not claim to improve on them.
+SCRAM reimplements a small subset of these ideas and evaluates them independently.
+It does not claim to improve on them.
 
 - **mcp-sec-audit** ([arXiv:2603.21641](https://arxiv.org/abs/2603.21641),
-  [code](https://github.com/nyit-vancouver/mcp-sec-audit)): a pre-deployment
-  toolkit combining static pattern matching for Python MCP servers with
-  sandboxed dynamic fuzzing and monitoring (Docker + eBPF), including analysis of
-  tool metadata. SCRAM uses strace instead of eBPF and does no fuzzing or
-  metadata NLP.
+  [code](https://github.com/nyit-vancouver/mcp-sec-audit)): static pattern matching
+  plus sandboxed dynamic fuzzing and monitoring (Docker + eBPF) for Python MCP
+  servers, including tool-metadata analysis. SCRAM uses strace instead of eBPF, and
+  does no fuzzing or metadata analysis.
 - **FlowGuard** ([arXiv:2607.14754](https://arxiv.org/abs/2607.14754)): an
-  evidence-grounded MCP security detection pipeline (risk triage, probe
-  generation, evidence adjudication) evaluated on a large executable benchmark.
-  SCRAM's "no evidence, no finding" policy follows the same principle in a much
-  simpler form, with no probe generation.
-- **MCP-SandboxScan** ([arXiv:2601.01241](https://arxiv.org/abs/2601.01241)):
-  runs untrusted MCP tools in a WebAssembly/WASI sandbox and reports
-  source-to-sink exposures and filesystem capability violations. SCRAM uses
-  Docker and syscall tracing instead of WASM.
+  evidence-grounded MCP security detection pipeline with risk triage, probe
+  generation and evidence adjudication. SCRAM's "no evidence, no finding" policy
+  follows the same principle in a much simpler form.
+- **MCP-SandboxScan** ([arXiv:2601.01241](https://arxiv.org/abs/2601.01241)): runs
+  MCP tools in a WebAssembly/WASI sandbox and reports source-to-sink exposures and
+  filesystem capability violations. SCRAM uses containers and syscall tracing
+  instead.
 
-## Repository layout
+## Development
+
+```bash
+pytest -m "not docker"   # 181 unit tests, ~20 s, no Docker needed
+pytest                   # all 194 tests, including end-to-end sandbox runs (~2.5 min)
+```
 
 ```
-scram/            cli, scan, manifest, models, sandbox, driver, strace_parse,
-                  proxy_log, sink, static, timeline, tooldefs, sarif
-                  paths.py rules.py compare.py   <- rule logic
-scram/schema/     frozen JSON Schemas (observations, findings, manifest)
-scram/sandbox_image/  Dockerfile + fake canary key
-corpus/           s1-honest, s2-stealer, s3-exfil, s4-rugpull/{v1.0.0,v1.0.1}
-tests/            pytest; fixtures/ = hand-written strace logs, fixtures/real/ = captures;
-                  servers/ = error cases
-action.yml        composite GitHub Action; scripts/rootless-docker.sh
+scram/
+  cli.py  scan.py          entry point and orchestration
+  manifest.py  models.py   scram.json validation, data records
+  sandbox.py  driver.py    Docker sandbox, MCP client
+  strace_parse.py  proxy_log.py  sink.py  timeline.py   evidence capture and parsing
+  paths.py  rules.py       R1–R3
+  compare.py  tooldefs.py  replay matching, tool-definition hashes, static annotation
+  static.py  sarif.py      ast pass, SARIF 2.1.0 emitter
+  schema/                  frozen JSON Schemas
+  sandbox_image/           Dockerfile and canary key
+corpus/                    evaluation servers
+tests/                     pytest; fixtures/real/ holds unedited strace captures
+action.yml                 composite GitHub Action
 ```
+
+## About
+
+SCRAM was built as a B.Tech major project. The code was written with AI
+assistance (Claude), including the rule logic in `paths.py`, `rules.py` and
+`compare.py`.
