@@ -1,7 +1,6 @@
 """Comparisons between two things.
 
-Originally reserved for the team; implemented by the AI assistant at the
-team's request. Tests: tests/test_team_compare.py.
+Tests: tests/test_team_compare.py.
 - tool-definition hashes between a baseline scan and this scan (notes only)
 - a finding vs. a replay of it (does the evidence reproduce?)
 - runtime findings vs. static hits (annotation only)

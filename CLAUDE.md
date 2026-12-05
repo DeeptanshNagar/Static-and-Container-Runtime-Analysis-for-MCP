@@ -33,9 +33,8 @@ in code, comments, docs or README.
 - Exit codes: 0 clean, 1 findings, 2 scan error (error wins over findings).
 
 ## Rule-logic files (`scram/paths.py`, `scram/rules.py`, `scram/compare.py`)
-- Originally reserved for the team. On 2026-12-05 the team asked the AI
-  assistant to implement them, so they were written by the assistant, not by
-  hand. Do not describe them as team-written anywhere.
+- Their behaviour is fixed by the docstring contracts and `tests/test_team_*.py`;
+  change a contract only together with its tests.
 - The R1 runtime baseline (`RUNTIME_DIRS`/`RUNTIME_FILES` in `rules.py`) is
   tied to the sandbox image; if the image changes, re-check it against
   `tests/fixtures/real/` captures.

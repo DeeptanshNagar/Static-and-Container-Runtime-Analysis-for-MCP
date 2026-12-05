@@ -1,7 +1,6 @@
 """The three SCRAM rules.
 
-Originally reserved for the team; implemented by the AI assistant at the
-team's request. Tests: tests/test_team_rules.py. Input observations have
+Tests: tests/test_team_rules.py. Input observations have
 already been parsed (strace_parse / proxy_log.parse_log) and annotated
 (timeline.assign_phases, timeline.mark_infra), so each has `phase`, `tool`
 and, for connects, `infra`.

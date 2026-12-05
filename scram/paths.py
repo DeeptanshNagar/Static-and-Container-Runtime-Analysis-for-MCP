@@ -1,7 +1,6 @@
 """Path normalisation and matching for R1.
 
-Originally reserved for the team; implemented by the AI assistant at the
-team's request. Tests: tests/test_team_paths.py.
+Tests: tests/test_team_paths.py.
 All paths are POSIX paths *inside the sandbox*; never touch the host filesystem.
 """
 from __future__ import annotations
