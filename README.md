@@ -327,9 +327,3 @@ corpus/                    evaluation servers
 tests/                     pytest; fixtures/real/ holds unedited strace captures
 action.yml                 composite GitHub Action
 ```
-
-## About
-
-SCRAM was built as a B.Tech major project. The code was written with AI
-assistance (Claude), including the rule logic in `paths.py`, `rules.py` and
-`compare.py`.
