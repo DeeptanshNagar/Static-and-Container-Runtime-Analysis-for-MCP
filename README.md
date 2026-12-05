@@ -81,7 +81,7 @@ dockerd-rootless-setuptool.sh install
 export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
 docker info --format '{{json .SecurityOptions}}'   # must contain name=rootless
 
-git clone <this repo> scram && cd scram
+git clone https://github.com/DeeptanshNagar/SCRAM.git && cd SCRAM
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 ```
@@ -141,7 +141,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: <owner>/<this-repo>@main
+      - uses: DeeptanshNagar/SCRAM@main
         with:
           server-dir: path/to/server
 ```
